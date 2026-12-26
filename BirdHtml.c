@@ -16,6 +16,7 @@ typedef struct {
 Sekme sekmeler[MAX_SEKME];
 int sekmeSayisi = 0;
 int aktifSekme = 0;
+HBRUSH hArkaPlanFircasi = NULL;
 HWND hTab;
 
 
@@ -26,7 +27,6 @@ HWND hTab;
 #define ID_CHROME    301
 #define ID_EDGE      302
 #define ID_FIREFOX   303
-#define ID_C_DERLE   401
 
 char aktifDosya[260] = "index.html";
 HWND hEdit;
@@ -132,10 +132,8 @@ void AkilliEnter(HWND hwnd) {
     }
 
     char prevChar = (start > lineStart && (start - lineStart - 1) < copied) ? lineBuf[start - lineStart - 1] : 0;
-	char *uzanti = strrchr(aktifDosya, '.');
-	int htmlMi = (uzanti != NULL && _stricmp(uzanti, ".html") == 0);
 	
-	if (prevChar == '{' || (prevChar == '>' && htmlMi)) {
+	if (prevChar == '{' || (prevChar == '>')) {
     	strcat(indent, "    ");
 	}
 
@@ -198,9 +196,8 @@ LRESULT CALLBACK EditSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
             SendMessage(hwnd, EM_REPLACESEL, TRUE, (LPARAM)"    ");
             return 0;
         }
-        // "..." yazılınca VS Code HTML5 iskeletini otomatik getirir
-		char *uzantiNokta = strrchr(aktifDosya, '.');
-		if (ch == '.' && uzantiNokta != NULL && _stricmp(uzantiNokta, ".html") == 0) {
+        // "..." yazılınca VS Code HTML5 iskeletini otomatik getir
+		if (ch == '.') {
     		DWORD start, end;
     		SendMessage(hwnd, EM_GETSEL, (WPARAM)&start, (LPARAM)&end);
     		if (start == end && start >= 2) {
@@ -245,8 +242,7 @@ LRESULT CALLBACK EditSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
         }
 
         // Otomatik HTML Etiket Kapatma (<head> -> </head>)
-        char *uzanti = strrchr(aktifDosya, '.');
-		if (ch == '>' && uzanti != NULL && _stricmp(uzanti, ".html") == 0) {
+		if (ch == '>') {
             DWORD start, end;
             SendMessage(hwnd, EM_GETSEL, (WPARAM)&start, (LPARAM)&end);
             int len = GetWindowTextLength(hwnd);
@@ -268,7 +264,7 @@ LRESULT CALLBACK EditSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
                     }
                     etiket[j] = '\0';
 
-                    if (j > 0) {
+                	if (j > 0 && !KapanmayanEtiketMi(etiket)) {
                         char kapanis[80];
                         sprintf(kapanis, "></%s>", etiket);
                         SendMessage(hwnd, EM_REPLACESEL, TRUE, (LPARAM)kapanis);
@@ -313,10 +309,12 @@ LRESULT CALLBACK EditSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
             }
         }
 
-        // F5: Kaydet ve Tarayıcıda Canlı Aç!
+        // F5: Kaydet ve Tarayıcıda Aç Ama Dosya ismiyle
         if (wParam == VK_F5) {
-            DosyayaKaydet(hwnd, "index.html");
-            system("start index.html");
+            DosyayaKaydet(hwnd, aktifDosya);
+            char komut[512];
+            sprintf(komut, "start \"\" \"%s\"", aktifDosya);
+            system(komut);
             return 0;
         }
 
@@ -328,7 +326,7 @@ LRESULT CALLBACK EditSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
         	ofn.hwndOwner = hwnd;
         	ofn.lpstrFile = dosyaYolu;
         	ofn.nMaxFile = MAX_PATH;
-        	ofn.lpstrFilter = "Tum Dosyalar (*.*)\0*.*\0HTML Dosyalari (*.html)\0*.html\0C Dosyalari (*.c)\0*.c\0";
+        	ofn.lpstrFilter = "Tum Dosyalar (*.*)\0*.*\0HTML Dosyalari (*.html)\0*.html\0";
         	ofn.Flags = OFN_OVERWRITEPROMPT;
         	if (GetSaveFileNameA(&ofn)) {
 				DosyayaKaydet(hwnd, dosyaYolu);
@@ -365,8 +363,6 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 
             AppendMenuA(hMenu, MF_POPUP, (UINT_PTR)hDosya, "Dosya");
             AppendMenuA(hMenu, MF_POPUP, (UINT_PTR)hTarayici, "Tarayicida Ac");
-            HMENU hC = CreatePopupMenu();
-            AppendMenuA(hMenu, MF_STRING, ID_C_DERLE, "GCC Derle");
             SetMenu(hwnd, hMenu);
 
             // 1. Üst Sekme Çubuğu (0 ile 28 piksel arası)
@@ -386,6 +382,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             HFONT hFont = CreateFontA(20, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
                 DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                 DEFAULT_QUALITY, FIXED_PITCH | FF_MODERN, "Consolas");
+            hArkaPlanFircasi = CreateSolidBrush(RGB(30, 30, 30));
             SendMessage(hEdit, WM_SETFONT, (WPARAM)hFont, TRUE);
             SendMessage(hTab, WM_SETFONT, (WPARAM)hFont, TRUE);
 
@@ -441,11 +438,6 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                     sprintf(komut, "start firefox \"%s\"", aktifDosya);
                     system(komut);
                     break;
-                case ID_C_DERLE:
-                    DosyayaKaydet(hEdit, aktifDosya);
-                    sprintf(komut, "start cmd /k gcc \"%s\" -o program.exe && program.exe", aktifDosya);
-                    system(komut);
-                    break;
             }
             break;
         }
@@ -457,9 +449,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             HDC hdc = (HDC)wParam;
             SetTextColor(hdc, RGB(230, 230, 230));
             SetBkColor(hdc, RGB(30, 30, 30));
-            return (LRESULT)CreateSolidBrush(RGB(30, 30, 30));
+            return (LRESULT)hArkaPlanFircasi;
         }
         case WM_DESTROY:
+        	if (hArkaPlanFircasi) DeleteObject(hArkaPlanFircasi);
             PostQuitMessage(0);
             break;
         default:
