@@ -3,7 +3,9 @@
 #include <string.h>
 #include <commctrl.h>
 #include <commdlg.h>
+#include <strings.h>
 
+#define _POSIX_C_SOURCE 200809L
 #define ID_TAB 102
 #define MAX_SEKME 10
 
@@ -31,6 +33,8 @@ HWND hTab;
 char aktifDosya[260] = "index.html";
 HWND hEdit;
 // Ekstra linker ayarı gerektirmeyen Dosya Seçme Penceresi
+
+
 int DosyaSecPenceresi(HWND hwnd, char* yol, int kaydetModu) {
     OPENFILENAMEA ofn = {0};
     ofn.lStructSize = sizeof(ofn);
