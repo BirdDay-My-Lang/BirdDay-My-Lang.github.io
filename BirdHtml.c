@@ -410,6 +410,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 0, 28, 800, 572,
                 hwnd, (HMENU)ID_EDIT, GetModuleHandle(NULL), NULL
             );
+            SendMessage(hEdit, EM_SETLIMITTEXT, 10000000, 0);
             wpOrigEditProc = (WNDPROC)SetWindowLongPtr(hEdit, GWLP_WNDPROC, (LONG_PTR)EditSubclassProc);
 
             HFONT hFont = CreateFontA(20, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
