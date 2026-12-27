@@ -9,7 +9,7 @@ Yakında eklenecekler:
   - Python için yeni bir editör;
   - Renklendirme
 
-Bazı küçük hatalar var gelişme sürecinde siz indirince windows SmartScreen maalesef çıkabilir buna para vermek ise gereksiz eğer içinize sinmiyorsa ***BirdHtml.c*** dosyası açık kaynak, isterseniz inceleyin.
+Uygulama imzasız olduğu için Windows SmartScreen ilk açılışta uyarı gösterebilir. 'Daha fazla bilgi' → 'Yine de çalıştır' seçeneğine tıklayarak açabilirsiniz. Dilerseniz BirdHtml.c kaynak kodunu inceleyip kendiniz derleyebilirsiniz.
 
 Lisans Notu: BirdHtml kaynak kodları **GNU GPLv3** lisansı altındadır. Ancak bu editör kullanılarak yazılan her türlü HTML, CSS, JS veya C dosyası ve derlenen çıktılar tamamen kullanıcının kendisine aittir; ticari veya kapalı kaynak projelerde özgürce kullanılabilir.
 
