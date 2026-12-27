@@ -19,7 +19,6 @@ int aktifSekme = 0;
 HBRUSH hArkaPlanFircasi = NULL;
 HWND hTab;
 
-
 #define ID_EDIT 	 101
 #define ID_YENI      201
 #define ID_AC        202
@@ -32,13 +31,23 @@ HWND hTab;
 char aktifDosya[260] = "index.html";
 HWND hEdit;
 
+int CSSveyaJSMi(void) {
+    const char *uzanti = strrchr(aktifDosya, '.');
+    if (uzanti) {
+        if (_stricmp(uzanti, ".css") == 0 || _stricmp(uzanti, ".js") == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int DosyaSecPenceresi(HWND hwnd, char* yol, int kaydetModu) {
     OPENFILENAMEA ofn = {0};
     ofn.lStructSize = sizeof(ofn);
     ofn.hwndOwner = hwnd;
     ofn.lpstrFile = yol;
     ofn.nMaxFile = 260;
-    ofn.lpstrFilter = "Tum Dosyalar (*.*)\0*.*\0HTML Dosyalari (*.html)\0*.html\0C Dosyalari (*.c)\0*.c\0";
+    ofn.lpstrFilter = "Tum Dosyalar (*.*)\0*.*\0HTML Dosyalari (*.html)\0*.html\0CSS Dosyalari (*.css)\0*.css\0JS Dosyalari (*.js)\0*.js\0C Dosyalari (*.c)\0*.c\0";
     ofn.Flags = kaydetModu ? OFN_OVERWRITEPROMPT : (OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST);
 
     return kaydetModu ? GetSaveFileNameA(&ofn) : GetOpenFileNameA(&ofn);
@@ -170,10 +179,9 @@ void AkilliEnter(HWND hwnd) {
     }
 
     char prevChar = (start > lineStart && (start - lineStart - 1) < copied) ? lineBuf[start - lineStart - 1] : 0;
-	
-	if (prevChar == '{' || (prevChar == '>')) {
-    	strcat(indent, "    ");
-	}
+    if (prevChar == '{' || (prevChar == '>')) {
+        strcat(indent, "    ");
+    }
 
     char insertText[300];
     sprintf(insertText, "\r\n%s", indent);
@@ -215,6 +223,7 @@ LRESULT CALLBACK EditSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
         const char* pair = NULL;
 
         if (ch == '"') pair = "\"\"";
+        else if (ch == '\'') pair = "''";
         else if (ch == '(') pair = "()";
         else if (ch == '{') pair = "{}";
         else if (ch == '[') pair = "[]";
@@ -231,49 +240,76 @@ LRESULT CALLBACK EditSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
             SendMessage(hwnd, EM_REPLACESEL, TRUE, (LPARAM)"    ");
             return 0;
         }
-		if (ch == '.') {
-    		DWORD start, end;
-    		SendMessage(hwnd, EM_GETSEL, (WPARAM)&start, (LPARAM)&end);
-    		if (start == end && start >= 2) {
-        	int len = GetWindowTextLength(hwnd);
-        	char *buf = (char*)malloc(len + 1);
-        	if (buf) {
-            	GetWindowText(hwnd, buf, len + 1);
-            	if (buf[start - 1] == '.' && buf[start - 2] == '.') {
- 					SendMessage(hwnd, EM_SETSEL, start - 2, start);
-                	const char *iskelet =
-                    	"<!DOCTYPE html>\r\n"
-                    	"<html lang=\"en\">\r\n"
-                    	"<head>\r\n"
-                    	"    <meta charset=\"UTF-8\">\r\n"
-                    	"    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\r\n"
-                    	"    <title>Document</title>\r\n"
-                    	"    <style>\r\n"
-                    	"        \r\n"
-                    	"    </style>\r\n"
-                    	"</head>\r\n"
-                    	"<body>\r\n"
-                    	"    \r\n"
-                    	"    <script>\r\n"
-                    	"        \r\n"
-                    	"    </script>\r\n"
-                    	"</body>\r\n"
-                    	"</html>";
-                	SendMessage(hwnd, EM_REPLACESEL, TRUE, (LPARAM)iskelet);
-                	free(buf);
-                	return 0;
-            	}
-            free(buf);
+
+        if (ch == '*' && !CSSveyaJSMi()) {
+            // opsiyonel, HTML'de normal davranış
         }
-    }
-}
+        if (ch == '*' && CSSveyaJSMi()) {
+            DWORD start, end;
+            SendMessage(hwnd, EM_GETSEL, (WPARAM)&start, (LPARAM)&end);
+            if (start > 0) {
+                char onceki[2] = {0};
+                int len = GetWindowTextLength(hwnd);
+                char *buf = (char*)malloc(len + 1);
+                if (buf) {
+                    GetWindowText(hwnd, buf, len + 1);
+                    onceki[0] = buf[start - 1];
+                    if (onceki[0] == '/') {
+                        SendMessage(hwnd, EM_REPLACESEL, TRUE, (LPARAM)"*/");
+                        DWORD yeni;
+                        SendMessage(hwnd, EM_GETSEL, (WPARAM)&yeni, (LPARAM)&end);
+                        SendMessage(hwnd, EM_SETSEL, yeni - 2, yeni - 2);
+                        free(buf);
+                        return 0;
+                    }
+                    free(buf);
+                }
+            }
+        }
+
+        if (ch == '!') {
+            DWORD start, end;
+            SendMessage(hwnd, EM_GETSEL, (WPARAM)&start, (LPARAM)&end);
+            if (!CSSveyaJSMi() && start >= 6) {
+                int len = GetWindowTextLength(hwnd);
+                char *buf = (char*)malloc(len + 1);
+                if (buf) {
+                    GetWindowText(hwnd, buf, len + 1);
+                    if (strncmp(buf + start - 6, "htmis!", 6) == 0) {
+                        SendMessage(hwnd, EM_SETSEL, start - 6, start);
+                        const char *iskelet =
+                            "<!DOCTYPE html>\r\n"
+                            "<html lang=\"en\">\r\n"
+                            "<head>\r\n"
+                            "    <meta charset=\"UTF-8\">\r\n"
+                            "    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\r\n"
+                            "    <title>Document</title>\r\n"
+                            "    <style>\r\n"
+                            "        \r\n"
+                            "    </style>\r\n"
+                            "</head>\r\n"
+                            "<body>\r\n"
+                            "    \r\n"
+                            "    <script>\r\n"
+                            "        \r\n"
+                            "    </script>\r\n"
+                            "</body>\r\n"
+                            "</html>";
+                        SendMessage(hwnd, EM_REPLACESEL, TRUE, (LPARAM)iskelet);
+                        free(buf);
+                        return 0;
+                    }
+                    free(buf);
+                }
+            }
+        }
 
         if (ch == '\r') {
             AkilliEnter(hwnd);
             return 0;
         }
 
-		if (ch == '>') {
+        if (ch == '>' && !CSSveyaJSMi()) {
             DWORD start, end;
             SendMessage(hwnd, EM_GETSEL, (WPARAM)&start, (LPARAM)&end);
             int len = GetWindowTextLength(hwnd);
@@ -295,7 +331,7 @@ LRESULT CALLBACK EditSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
                     }
                     etiket[j] = '\0';
 
-                	if (j > 0 && !KapanmayanEtiketMi(etiket)) {
+                    if (j > 0 && !KapanmayanEtiketMi(etiket)) {
                         char kapanis[80];
                         sprintf(kapanis, "></%s>", etiket);
                         SendMessage(hwnd, EM_REPLACESEL, TRUE, (LPARAM)kapanis);
@@ -310,7 +346,7 @@ LRESULT CALLBACK EditSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
                 }
                 free(buf);
             }
-		}
+        }
     }
     else if (msg == WM_KEYDOWN) {
         if (wParam == VK_BACK) {
@@ -326,6 +362,7 @@ LRESULT CALLBACK EditSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
                     char sag = buf[start];
 
                     if ((sol == '"' && sag == '"') ||
+                        (sol == '\'' && sag == '\'') ||
                         (sol == '(' && sag == ')') ||
                         (sol == '{' && sag == '}') ||
                         (sol == '[' && sag == ']')) {
@@ -348,28 +385,28 @@ LRESULT CALLBACK EditSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
         }
 
         if (wParam == 'S' && (GetKeyState(VK_CONTROL) & 0x8000)) {
-        	char dosyaYolu[MAX_PATH] = "";
-        	OPENFILENAMEA ofn = {0};
-        	ofn.lStructSize = sizeof(ofn);
-        	ofn.hwndOwner = hwnd;
-        	ofn.lpstrFile = dosyaYolu;
-        	ofn.nMaxFile = MAX_PATH;
-        	ofn.lpstrFilter = "Tum Dosyalar (*.*)\0*.*\0HTML Dosyalari (*.html)\0*.html\0";
-        	ofn.Flags = OFN_OVERWRITEPROMPT;
-        	if (GetSaveFileNameA(&ofn)) {
-				DosyayaKaydet(hwnd, dosyaYolu);
-				strcpy(aktifDosya, dosyaYolu);
-				strcpy(sekmeler[aktifSekme].yol, dosyaYolu);
-				char *ad = strrchr(dosyaYolu, '\\');
-			if (ad) ad++; else ad = dosyaYolu;
-			strncpy(sekmeler[aktifSekme].ad, ad, sizeof(sekmeler[aktifSekme].ad) - 1);
-			sekmeler[aktifSekme].ad[sizeof(sekmeler[aktifSekme].ad) - 1] = '\0';
-			TCITEMA tie = {0};
-			tie.mask = TCIF_TEXT;
-			tie.pszText = sekmeler[aktifSekme].ad;
-			SendMessageA(hTab, TCM_SETITEMA, aktifSekme, (LPARAM)&tie);
-            SetWindowTextA(GetParent(hwnd), sekmeler[aktifSekme].ad);
-			}
+            char dosyaYolu[MAX_PATH] = "";
+            OPENFILENAMEA ofn = {0};
+            ofn.lStructSize = sizeof(ofn);
+            ofn.hwndOwner = hwnd;
+            ofn.lpstrFile = dosyaYolu;
+            ofn.nMaxFile = MAX_PATH;
+            ofn.lpstrFilter = "Tum Dosyalar (*.*)\0*.*\0HTML Dosyalari (*.html)\0*.html\0CSS Dosyalari (*.css)\0*.css\0JS Dosyalari (*.js)\0*.js\0";
+            ofn.Flags = OFN_OVERWRITEPROMPT;
+            if (GetSaveFileNameA(&ofn)) {
+                DosyayaKaydet(hwnd, dosyaYolu);
+                strcpy(aktifDosya, dosyaYolu);
+                strcpy(sekmeler[aktifSekme].yol, dosyaYolu);
+                char *ad = strrchr(dosyaYolu, '\\');
+                if (ad) ad++; else ad = dosyaYolu;
+                strncpy(sekmeler[aktifSekme].ad, ad, sizeof(sekmeler[aktifSekme].ad) - 1);
+                sekmeler[aktifSekme].ad[sizeof(sekmeler[aktifSekme].ad) - 1] = '\0';
+                TCITEMA tie = {0};
+                tie.mask = TCIF_TEXT;
+                tie.pszText = sekmeler[aktifSekme].ad;
+                SendMessageA(hTab, TCM_SETITEMA, aktifSekme, (LPARAM)&tie);
+                SetWindowTextA(GetParent(hwnd), sekmeler[aktifSekme].ad);
+            }
             return 0;
         }
 
