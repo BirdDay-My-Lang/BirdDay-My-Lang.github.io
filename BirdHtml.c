@@ -24,13 +24,14 @@ HWND hTab;
 #define ID_YENI      201
 #define ID_AC        202
 #define ID_KAYDET    203
+#define ID_SEKME_KAPAT 204
 #define ID_CHROME    301
 #define ID_EDGE      302
 #define ID_FIREFOX   303
 
 char aktifDosya[260] = "index.html";
 HWND hEdit;
-// Ekstra linker ayarı gerektirmeyen Dosya Seçme Penceresi
+
 int DosyaSecPenceresi(HWND hwnd, char* yol, int kaydetModu) {
     OPENFILENAMEA ofn = {0};
     ofn.lStructSize = sizeof(ofn);
@@ -42,7 +43,6 @@ int DosyaSecPenceresi(HWND hwnd, char* yol, int kaydetModu) {
 
     return kaydetModu ? GetSaveFileNameA(&ofn) : GetOpenFileNameA(&ofn);
 }
-
 
 void DosyadanYukle(HWND hwnd, const char* yol) {
     FILE* f = fopen(yol, "rb");
@@ -92,9 +92,17 @@ void YeniSekmeEkle(HWND hwnd, const char* ad, const char* yol, const char* basla
     }
     if (sekmeSayisi > 0) SekmeMetniniKaydet(aktifSekme);
 
+    const char *dosyaAdi = yol;
+    const char *sonEgik = strrchr(yol, '\\');
+    if (sonEgik != NULL) {
+        dosyaAdi = sonEgik + 1;
+    }
+
     int idx = sekmeSayisi++;
-    strcpy(sekmeler[idx].ad, ad);
-    strcpy(sekmeler[idx].yol, yol);
+    strncpy(sekmeler[idx].ad, dosyaAdi, sizeof(sekmeler[idx].ad) - 1);
+    sekmeler[idx].ad[sizeof(sekmeler[idx].ad) - 1] = '\0';
+    strncpy(sekmeler[idx].yol, yol, sizeof(sekmeler[idx].yol) - 1);
+    sekmeler[idx].yol[sizeof(sekmeler[idx].yol) - 1] = '\0';
     sekmeler[idx].icerik = strdup(baslangicMetni);
 
     TCITEMA tie = {0};
@@ -104,8 +112,34 @@ void YeniSekmeEkle(HWND hwnd, const char* ad, const char* yol, const char* basla
 
     aktifSekme = idx;
     SendMessageA(hTab, TCM_SETCURSEL, aktifSekme, 0);
-    SetWindowTextA(hEdit, sekmeler[aktifSekme].icerik);
+    SetWindowTextA(hEdit, sekmeler[aktifSekme].icerik ? sekmeler[aktifSekme].icerik : "");
     strcpy(aktifDosya, sekmeler[aktifSekme].yol);
+    SetWindowTextA(hwnd, sekmeler[aktifSekme].ad);
+}
+
+void AktifSekmeyiKapat(HWND hwnd) {
+    if (sekmeSayisi <= 1) return;
+
+    if (sekmeler[aktifSekme].icerik) {
+        free(sekmeler[aktifSekme].icerik);
+        sekmeler[aktifSekme].icerik = NULL;
+    }
+
+    for (int i = aktifSekme; i < sekmeSayisi - 1; i++) {
+        sekmeler[i] = sekmeler[i + 1];
+    }
+    sekmeSayisi--;
+
+    SendMessageA(hTab, TCM_DELETEITEM, aktifSekme, 0);
+
+    if (aktifSekme >= sekmeSayisi) {
+        aktifSekme = sekmeSayisi - 1;
+    }
+
+    SendMessageA(hTab, TCM_SETCURSEL, aktifSekme, 0);
+    SetWindowTextA(hEdit, sekmeler[aktifSekme].icerik ? sekmeler[aktifSekme].icerik : "");
+    strcpy(aktifDosya, sekmeler[aktifSekme].yol);
+    SetWindowTextA(hwnd, sekmeler[aktifSekme].ad);
 }
 
 WNDPROC wpOrigEditProc;
@@ -141,7 +175,6 @@ void AkilliEnter(HWND hwnd) {
     	strcat(indent, "    ");
 	}
 
-
     char insertText[300];
     sprintf(insertText, "\r\n%s", indent);
     SendMessage(hwnd, EM_REPLACESEL, TRUE, (LPARAM)insertText);
@@ -169,14 +202,12 @@ int KapanmayanEtiketMi(const char* etiket) {
     int toplam = sizeof(liste) / sizeof(liste[0]);
 
     for (int i = 0; i < toplam; i++) {
-        // Büyük/küçük harf duyarsız karşılaştırma (<BR> veya <br> ikisini de yakalar)
         if (_stricmp(etiket, liste[i]) == 0) {
-            return 1; // Evet, bu etiket kapanmaz
+            return 1;
         }
     }
-    return 0; // Hayır, normal etiket (<div>, <p> vb.)
+    return 0;
 }
-
 
 LRESULT CALLBACK EditSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     if (msg == WM_CHAR) {
@@ -200,7 +231,6 @@ LRESULT CALLBACK EditSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
             SendMessage(hwnd, EM_REPLACESEL, TRUE, (LPARAM)"    ");
             return 0;
         }
-        // "..." yazılınca VS Code HTML5 iskeletini otomatik getir
 		if (ch == '.') {
     		DWORD start, end;
     		SendMessage(hwnd, EM_GETSEL, (WPARAM)&start, (LPARAM)&end);
@@ -209,7 +239,6 @@ LRESULT CALLBACK EditSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
         	char *buf = (char*)malloc(len + 1);
         	if (buf) {
             	GetWindowText(hwnd, buf, len + 1);
-            // İmlecin hemen solundaki 2 karakter de nokta ise (üçüncü noktaya basıldıysa)
             	if (buf[start - 1] == '.' && buf[start - 2] == '.') {
  					SendMessage(hwnd, EM_SETSEL, start - 2, start);
                 	const char *iskelet =
@@ -239,13 +268,11 @@ LRESULT CALLBACK EditSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
     }
 }
 
-
         if (ch == '\r') {
             AkilliEnter(hwnd);
             return 0;
         }
 
-        // Otomatik HTML Etiket Kapatma (<head> -> </head>)
 		if (ch == '>') {
             DWORD start, end;
             SendMessage(hwnd, EM_GETSEL, (WPARAM)&start, (LPARAM)&end);
@@ -286,7 +313,6 @@ LRESULT CALLBACK EditSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
 		}
     }
     else if (msg == WM_KEYDOWN) {
-        // İkili Silme ("" veya () ortasındayken Backspace basınca ikisini birden siler)
         if (wParam == VK_BACK) {
             DWORD start, end;
             SendMessage(hwnd, EM_GETSEL, (WPARAM)&start, (LPARAM)&end);
@@ -313,7 +339,6 @@ LRESULT CALLBACK EditSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
             }
         }
 
-        // F5: Kaydet ve Tarayıcıda Aç Ama Dosya ismiyle
         if (wParam == VK_F5) {
             DosyayaKaydet(hwnd, aktifDosya);
             char komut[512];
@@ -322,7 +347,6 @@ LRESULT CALLBACK EditSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
             return 0;
         }
 
-        // Ctrl + S: Kaydet
         if (wParam == 'S' && (GetKeyState(VK_CONTROL) & 0x8000)) {
         	char dosyaYolu[MAX_PATH] = "";
         	OPENFILENAMEA ofn = {0};
@@ -338,13 +362,19 @@ LRESULT CALLBACK EditSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
 				strcpy(sekmeler[aktifSekme].yol, dosyaYolu);
 				char *ad = strrchr(dosyaYolu, '\\');
 			if (ad) ad++; else ad = dosyaYolu;
-			strcpy(sekmeler[aktifSekme].ad, ad);
+			strncpy(sekmeler[aktifSekme].ad, ad, sizeof(sekmeler[aktifSekme].ad) - 1);
+			sekmeler[aktifSekme].ad[sizeof(sekmeler[aktifSekme].ad) - 1] = '\0';
 			TCITEMA tie = {0};
 			tie.mask = TCIF_TEXT;
 			tie.pszText = sekmeler[aktifSekme].ad;
 			SendMessageA(hTab, TCM_SETITEMA, aktifSekme, (LPARAM)&tie);
-
+            SetWindowTextA(GetParent(hwnd), sekmeler[aktifSekme].ad);
 			}
+            return 0;
+        }
+
+        if (wParam == 'W' && (GetKeyState(VK_CONTROL) & 0x8000)) {
+            AktifSekmeyiKapat(GetParent(hwnd));
             return 0;
         }
     }
@@ -359,6 +389,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             AppendMenuA(hDosya, MF_STRING, ID_YENI, "Yeni Sekme / Dosya");
             AppendMenuA(hDosya, MF_STRING, ID_AC, "Dosya Ac...");
             AppendMenuA(hDosya, MF_STRING, ID_KAYDET, "Farkli Kaydet...");
+            AppendMenuA(hDosya, MF_STRING, ID_SEKME_KAPAT, "Sekmeyi Kapat");
 
             HMENU hTarayici = CreatePopupMenu();
             AppendMenuA(hTarayici, MF_STRING, ID_CHROME, "Google Chrome'da Ac");
@@ -369,12 +400,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             AppendMenuA(hMenu, MF_POPUP, (UINT_PTR)hTarayici, "Tarayicida Ac");
             SetMenu(hwnd, hMenu);
 
-            // 1. Üst Sekme Çubuğu (0 ile 28 piksel arası)
             InitCommonControls();
             hTab = CreateWindowExA(0, WC_TABCONTROLA, "", WS_CHILD | WS_VISIBLE | TCS_TABS,
                 0, 0, 800, 28, hwnd, (HMENU)ID_TAB, GetModuleHandle(NULL), NULL);
 
-            // 2. Yazı Kutusu (28. pikselden aşağısı - sekmelerin altında durur!)
             hEdit = CreateWindowEx(
                 0, "EDIT", "",
                 WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_HSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_AUTOHSCROLL | ES_WANTRETURN,
@@ -390,13 +419,11 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             SendMessage(hEdit, WM_SETFONT, (WPARAM)hFont, TRUE);
             SendMessage(hTab, WM_SETFONT, (WPARAM)hFont, TRUE);
 
-            // Açılışta ilk sekmeyi oluştur
             YeniSekmeEkle(hwnd, "main", "main", "");
             SetFocus(hEdit);
             break;
         }
         case WM_NOTIFY: {
-            // Üstteki sekmelerden birine tıklandığında içeriği değiştirir
             LPNMHDR nm = (LPNMHDR)lParam;
             if (nm->idFrom == ID_TAB && nm->code == TCN_SELCHANGE) {
                 int secilen = SendMessageA(hTab, TCM_GETCURSEL, 0, 0);
@@ -413,19 +440,38 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                     YeniSekmeEkle(hwnd, yeniAd, yeniAd, "");
                     break;
                 }
-                case ID_AC:
-                    if (DosyaSecPenceresi(hwnd, aktifDosya, 0)) {
-                        YeniSekmeEkle(hwnd, aktifDosya, aktifDosya, "");
-                        DosyadanYukle(hEdit, aktifDosya);
+                case ID_AC: {
+                    char secilenYol[260] = "";
+                    if (DosyaSecPenceresi(hwnd, secilenYol, 0)) {
+                        char *ad = strrchr(secilenYol, '\\');
+                        if (ad) ad++; else ad = secilenYol;
+                        YeniSekmeEkle(hwnd, ad, secilenYol, "");
+                        DosyadanYukle(hEdit, secilenYol);
                         SekmeMetniniKaydet(aktifSekme);
                     }
                     break;
-                case ID_KAYDET:
-                    if (DosyaSecPenceresi(hwnd, aktifDosya, 1)) {
-                        DosyayaKaydet(hEdit, aktifDosya);
-                        strcpy(sekmeler[aktifSekme].yol, aktifDosya);
-                        SetWindowTextA(hwnd, aktifDosya);
+                }
+                case ID_KAYDET: {
+                    char secilenYol[260];
+                    strcpy(secilenYol, aktifDosya);
+                    if (DosyaSecPenceresi(hwnd, secilenYol, 1)) {
+                        DosyayaKaydet(hEdit, secilenYol);
+                        strcpy(aktifDosya, secilenYol);
+                        strcpy(sekmeler[aktifSekme].yol, secilenYol);
+                        char *ad = strrchr(secilenYol, '\\');
+                        if (ad) ad++; else ad = secilenYol;
+                        strncpy(sekmeler[aktifSekme].ad, ad, sizeof(sekmeler[aktifSekme].ad) - 1);
+                        sekmeler[aktifSekme].ad[sizeof(sekmeler[aktifSekme].ad) - 1] = '\0';
+                        TCITEMA tie = {0};
+                        tie.mask = TCIF_TEXT;
+                        tie.pszText = sekmeler[aktifSekme].ad;
+                        SendMessageA(hTab, TCM_SETITEMA, aktifSekme, (LPARAM)&tie);
+                        SetWindowTextA(hwnd, sekmeler[aktifSekme].ad);
                     }
+                    break;
+                }
+                case ID_SEKME_KAPAT:
+                    AktifSekmeyiKapat(hwnd);
                     break;
                 case ID_CHROME:
                     DosyayaKaydet(hEdit, aktifDosya);
@@ -471,6 +517,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     }
     return 0;
 }
+
 int main() {
     HINSTANCE hInstance = GetModuleHandle(NULL);
     WNDCLASS wc = {0};
