@@ -3,9 +3,7 @@
 #include <string.h>
 #include <commctrl.h>
 #include <commdlg.h>
-#include <strings.h>
 
-#define _POSIX_C_SOURCE 200809L
 #define ID_TAB 102
 #define MAX_SEKME 10
 
@@ -33,8 +31,6 @@ HWND hTab;
 char aktifDosya[260] = "index.html";
 HWND hEdit;
 // Ekstra linker ayarı gerektirmeyen Dosya Seçme Penceresi
-
-
 int DosyaSecPenceresi(HWND hwnd, char* yol, int kaydetModu) {
     OPENFILENAMEA ofn = {0};
     ofn.lStructSize = sizeof(ofn);
@@ -53,6 +49,10 @@ void DosyadanYukle(HWND hwnd, const char* yol) {
     if (f) {
         fseek(f, 0, SEEK_END);
         long boyut = ftell(f);
+        if (boyut < 0) {
+            fclose(f);
+            return;
+        }
         fseek(f, 0, SEEK_SET);
         char* buf = (char*)malloc(boyut + 1);
         if (buf) {
@@ -259,7 +259,7 @@ LRESULT CALLBACK EditSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
                     i--;
                 }
 
-                if (i >= 0 && buf[i] == '<' && buf[i + 1] != '/' && buf[i + 1] != '!' && buf[start - 1] != '/') {
+                if (i >= 0 && buf[i] == '<' && buf[i + 1] != '/' && buf[i + 1] != '!' && start > 0 && buf[start - 1] != '/') {
                     char etiket[64] = {0};
                     int j = 0;
                     int k = i + 1;
@@ -455,10 +455,17 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             SetBkColor(hdc, RGB(30, 30, 30));
             return (LRESULT)hArkaPlanFircasi;
         }
-        case WM_DESTROY:
-        	if (hArkaPlanFircasi) DeleteObject(hArkaPlanFircasi);
+        case WM_DESTROY: {
+            for (int i = 0; i < sekmeSayisi; i++) {
+                if (sekmeler[i].icerik) {
+                    free(sekmeler[i].icerik);
+                    sekmeler[i].icerik = NULL;
+                }
+            }
+            if (hArkaPlanFircasi) DeleteObject(hArkaPlanFircasi);
             PostQuitMessage(0);
             break;
+        }
         default:
             return DefWindowProc(hwnd, msg, wParam, lParam);
     }
